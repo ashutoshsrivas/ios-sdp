@@ -15,15 +15,15 @@ export default function AdminRubrics() {
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [criteria, setCriteria] = useState([{ name: '', max_score: 10, weight: 1 }]);
+  const [criteria, setCriteria] = useState([{ name: '', remarks: '', max_score: 10, weight: 1 }]);
   const [busy, setBusy] = useState(false);
 
   const load = async () => setRubrics(await api.get(scoped('/api/rubrics', bootcampId)));
   useEffect(() => { if (ok && bootcampId) load().catch((e) => toast.err(e.message)); }, [ok, bootcampId]);
 
-  const reset = () => { setTitle(''); setDescription(''); setCriteria([{ name: '', max_score: 10, weight: 1 }]); };
+  const reset = () => { setTitle(''); setDescription(''); setCriteria([{ name: '', remarks: '', max_score: 10, weight: 1 }]); };
   const updateCrit = (i, key, val) => setCriteria((c) => c.map((x, idx) => (idx === i ? { ...x, [key]: val } : x)));
-  const addCrit = () => setCriteria((c) => [...c, { name: '', max_score: 10, weight: 1 }]);
+  const addCrit = () => setCriteria((c) => [...c, { name: '', remarks: '', max_score: 10, weight: 1 }]);
   const rmCrit = (i) => setCriteria((c) => c.filter((_, idx) => idx !== i));
 
   const save = async () => {
@@ -68,12 +68,17 @@ export default function AdminRubrics() {
               <div className="divider" />
               <div className="vstack">
                 {r.criteria.map((c) => (
-                  <div className="hstack" key={c.id} style={{ justifyContent: 'space-between' }}>
-                    <span>{c.name}</span>
-                    <div className="hstack">
-                      <Badge color="blue">/{c.max_score}</Badge>
-                      <Badge color="gray">×{c.weight}</Badge>
+                  <div key={c.id}>
+                    <div className="hstack" style={{ justifyContent: 'space-between' }}>
+                      <span>{c.name}</span>
+                      <div className="hstack">
+                        <Badge color="blue">/{c.max_score}</Badge>
+                        <Badge color="gray">×{c.weight}</Badge>
+                      </div>
                     </div>
+                    {c.remarks && (
+                      <p style={{ color: 'var(--muted)', fontSize: 13, margin: '2px 0 0', whiteSpace: 'pre-wrap' }}>{c.remarks}</p>
+                    )}
                   </div>
                 ))}
               </div>
@@ -96,18 +101,27 @@ export default function AdminRubrics() {
           <Field label="Description"><Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional context for mentors" /></Field>
           <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-2)' }}>Criteria</label>
           <div className="hstack" style={{ gap: 8, padding: '10px 2px 0' }}>
-            <span className="kicker" style={{ flex: 3 }}>Criterion</span>
+            <span className="kicker" style={{ flex: 3 }}>Criterion &amp; remarks</span>
             <span className="kicker" style={{ flex: 1 }}>Max score</span>
             <span className="kicker" style={{ flex: 1 }}>Weight</span>
             <span style={{ width: 34, flexShrink: 0 }} />
           </div>
           <div className="vstack" style={{ marginTop: 6 }}>
             {criteria.map((c, i) => (
-              <div className="hstack" key={i} style={{ gap: 8 }}>
-                <Input style={{ flex: 3 }} placeholder="Criterion name" value={c.name} onChange={(e) => updateCrit(i, 'name', e.target.value)} />
-                <Input style={{ flex: 1 }} type="number" placeholder="Max" value={c.max_score} onChange={(e) => updateCrit(i, 'max_score', e.target.value)} />
-                <Input style={{ flex: 1 }} type="number" placeholder="Weight" value={c.weight} onChange={(e) => updateCrit(i, 'weight', e.target.value)} />
-                <Button size="sm" variant="ghost" onClick={() => rmCrit(i)} disabled={criteria.length === 1} style={{ width: 34, flexShrink: 0, padding: 0 }}>✕</Button>
+              <div className="vstack" key={i} style={{ gap: 6 }}>
+                <div className="hstack" style={{ gap: 8 }}>
+                  <Input style={{ flex: 3 }} placeholder="Criterion name" value={c.name} onChange={(e) => updateCrit(i, 'name', e.target.value)} />
+                  <Input style={{ flex: 1 }} type="number" placeholder="Max" value={c.max_score} onChange={(e) => updateCrit(i, 'max_score', e.target.value)} />
+                  <Input style={{ flex: 1 }} type="number" placeholder="Weight" value={c.weight} onChange={(e) => updateCrit(i, 'weight', e.target.value)} />
+                  <Button size="sm" variant="ghost" onClick={() => rmCrit(i)} disabled={criteria.length === 1} style={{ width: 34, flexShrink: 0, padding: 0 }}>✕</Button>
+                </div>
+                {/* Guidance the mentor reads while scoring this criterion. */}
+                <Textarea
+                  placeholder="Remarks for mentors (optional) — what to look for when scoring this criterion"
+                  value={c.remarks || ''}
+                  onChange={(e) => updateCrit(i, 'remarks', e.target.value)}
+                  style={{ minHeight: 48, fontSize: 13, marginRight: 42 }}
+                />
               </div>
             ))}
           </div>

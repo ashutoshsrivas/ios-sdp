@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS rubric_criteria (
   id INT AUTO_INCREMENT PRIMARY KEY,
   rubric_id INT NOT NULL,
   name VARCHAR(190) NOT NULL,
+  remarks TEXT NULL,
   max_score INT NOT NULL DEFAULT 10,
   weight INT NOT NULL DEFAULT 1,
   sort_order INT NOT NULL DEFAULT 0,

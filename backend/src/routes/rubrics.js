@@ -49,8 +49,8 @@ router.post(
     let order = 0;
     for (const c of criteria) {
       await q(
-        `INSERT INTO rubric_criteria (rubric_id, name, max_score, weight, sort_order) VALUES (?,?,?,?,?)`,
-        [r.insertId, c.name, Number(c.max_score) || 10, Number(c.weight) || 1, order++]
+        `INSERT INTO rubric_criteria (rubric_id, name, remarks, max_score, weight, sort_order) VALUES (?,?,?,?,?,?)`,
+        [r.insertId, c.name, (c.remarks || '').trim() || null, Number(c.max_score) || 10, Number(c.weight) || 1, order++]
       );
     }
     res.status(201).json(await loadRubric(r.insertId));
@@ -74,8 +74,8 @@ router.put(
       let order = 0;
       for (const c of criteria) {
         await q(
-          `INSERT INTO rubric_criteria (rubric_id, name, max_score, weight, sort_order) VALUES (?,?,?,?,?)`,
-          [id, c.name, Number(c.max_score) || 10, Number(c.weight) || 1, order++]
+          `INSERT INTO rubric_criteria (rubric_id, name, remarks, max_score, weight, sort_order) VALUES (?,?,?,?,?,?)`,
+          [id, c.name, (c.remarks || '').trim() || null, Number(c.max_score) || 10, Number(c.weight) || 1, order++]
         );
       }
     }

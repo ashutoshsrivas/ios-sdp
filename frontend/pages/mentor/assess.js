@@ -198,7 +198,10 @@ export default function MentorAssess() {
                     const cell = teamScores[c.id] || {};
                     return (
                       <div className="hstack" key={c.id} style={{ gap: 10 }}>
-                        <div style={{ flex: 2 }}>{c.name} <Badge color="gray">/{c.max_score}</Badge></div>
+                        <div style={{ flex: 2 }}>
+                          <div>{c.name} <Badge color="gray">/{c.max_score}</Badge></div>
+                          {c.remarks && <div className="desc" style={{ whiteSpace: 'pre-wrap' }}>{c.remarks}</div>}
+                        </div>
                         <Input style={scoreStyle(cell.score, c.max_score)} type="number" min={0} max={c.max_score} placeholder="Score"
                           value={cell.score ?? ''} onChange={(e) => setTeamCell(c.id, 'score', e.target.value)} />
                         <Input style={{ flex: 2 }} placeholder="Comment (optional)"
@@ -223,7 +226,10 @@ export default function MentorAssess() {
                       const cell = scores[`${s.id}:${c.id}`] || {};
                       return (
                         <div className="hstack" key={c.id} style={{ gap: 10 }}>
-                          <div style={{ flex: 2 }}>{c.name} <Badge color="gray">/{c.max_score}</Badge></div>
+                          <div style={{ flex: 2 }}>
+                            <div>{c.name} <Badge color="gray">/{c.max_score}</Badge></div>
+                            {c.remarks && <div className="desc" style={{ whiteSpace: 'pre-wrap' }}>{c.remarks}</div>}
+                          </div>
                           <Input style={scoreStyle(cell.score, c.max_score)} type="number" min={0} max={c.max_score} placeholder="Score"
                             value={cell.score ?? ''} onChange={(e) => setCell(s.id, c.id, 'score', e.target.value)} />
                           <Input style={{ flex: 2 }} placeholder="Comment (optional)"

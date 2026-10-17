@@ -109,6 +109,7 @@ async function migrate() {
   // Banner image for the cohort's public page.
   await ensureColumn('bootcamps', 'image_url', 'VARCHAR(1024) NULL');
   await ensureUniqueIndex('bootcamps', 'uniq_bootcamp_slug', 'public_slug');
+  await ensureColumn('rubric_criteria', 'remarks', 'TEXT NULL');
   // Allow comment-only rubric scores (a mentor may leave a comment without a number).
   await ensureNullable('rubric_scores', 'score', 'DECIMAL(6,2) NULL');
 }
