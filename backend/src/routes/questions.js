@@ -32,6 +32,16 @@ function questionApplies(question, targets, student, spocTeamIds) {
   }
 }
 
+// A deadline arrives as an ISO instant from the browser (or '' to clear it) and is stored
+// as a UTC DATETIME — the box runs UTC, so what goes in is what comes back out. Admins may
+// set a date in the past (closes a submission now) or a later one (extends it).
+function parseDueAt(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) throw new HttpError(400, 'Deadline is not a valid date');
+  return d.toISOString().slice(0, 19).replace('T', ' ');
+}
+
 // Newest submission first, but the questions inside one submission stay in the order they
 // were authored. They are inserted one by one, so ascending id is that order — created_at
 // alone is not enough, since a whole batch usually lands within the same second and MySQL
@@ -79,7 +89,7 @@ router.post(
   requireRole('admin'),
   ah(async (req, res) => {
     const { title, description, input_type, audience, required, targets, bootcamp_id, batch_id,
-      max_upload_mb, allow_resubmission } = req.body || {};
+      max_upload_mb, allow_resubmission, due_at } = req.body || {};
     if (!bootcamp_id) throw new HttpError(400, 'bootcamp_id is required');
     if (!title) throw new HttpError(400, 'Title is required');
     if (!INPUT_TYPES.includes(input_type)) throw new HttpError(400, 'Invalid input_type');
@@ -96,10 +106,10 @@ router.post(
     }
 
     const r = await q(
-      `INSERT INTO questions (title, description, input_type, audience, required, bootcamp_id, batch_id, max_upload_mb, allow_resubmission)
+      `INSERT INTO questions (title, description, input_type, audience, required, bootcamp_id, batch_id, max_upload_mb, allow_resubmission, due_at)
        VALUES (?,?,?,?,?,?,?,?,?)`,
       [title.trim(), description || null, input_type, audience, required ? 1 : 0, Number(bootcamp_id), batch_id ? String(batch_id).slice(0, 40) : null, maxUploadMb,
-       allow_resubmission === undefined ? 1 : (allow_resubmission ? 1 : 0)]
+       allow_resubmission === undefined ? 1 : (allow_resubmission ? 1 : 0), parseDueAt(due_at)]
     );
     if (Array.isArray(targets)) {
       for (const t of targets) {
@@ -147,7 +157,7 @@ router.put(
     const rows = await q(`SELECT id FROM questions WHERE batch_id = ?`, [batchId]);
     if (rows.length === 0) throw new HttpError(404, 'Submission not found');
 
-    const { audience, required, allow_resubmission, targets } = req.body || {};
+    const { audience, required, allow_resubmission, due_at, targets } = req.body || {};
     const fields = [];
     const params = [];
     if (audience !== undefined) {
@@ -156,6 +166,7 @@ router.put(
     }
     if (required !== undefined) { fields.push('required = ?'); params.push(required ? 1 : 0); }
     if (allow_resubmission !== undefined) { fields.push('allow_resubmission = ?'); params.push(allow_resubmission ? 1 : 0); }
+    if (due_at !== undefined) { fields.push('due_at = ?'); params.push(parseDueAt(due_at)); }
 
     if (fields.length) {
       await q(`UPDATE questions SET ${fields.join(', ')} WHERE batch_id = ?`, [...params, batchId]);
@@ -178,7 +189,7 @@ router.put(
     const question = rows[0];
     if (!question) throw new HttpError(404, 'Question not found');
 
-    const { title, description, input_type, audience, required, allow_resubmission, max_upload_mb, targets } =
+    const { title, description, input_type, audience, required, allow_resubmission, max_upload_mb, due_at, targets } =
       req.body || {};
 
     const fields = [];
@@ -210,6 +221,7 @@ router.put(
     }
     if (required !== undefined) { fields.push('required = ?'); params.push(required ? 1 : 0); }
     if (allow_resubmission !== undefined) { fields.push('allow_resubmission = ?'); params.push(allow_resubmission ? 1 : 0); }
+    if (due_at !== undefined) { fields.push('due_at = ?'); params.push(parseDueAt(due_at)); }
 
     if (max_upload_mb !== undefined) {
       const effectiveType = input_type ?? question.input_type;
@@ -353,6 +365,15 @@ router.post(
     const spocRows = await q(`SELECT id FROM teams WHERE spoc_student_id = ?`, [student.id]);
     if (!questionApplies(question, targets, student, spocRows.map((r) => r.id)))
       throw new HttpError(403, 'This question is not assigned to you');
+
+    // A passed deadline closes the question for everyone it was set on. The admin can
+    // reopen it simply by extending the date.
+    if (question.due_at && new Date(question.due_at).getTime() < Date.now()) {
+      throw new HttpError(
+        403,
+        `The deadline for this submission passed on ${new Date(question.due_at).toUTCString()}. Ask an admin to extend it if you still need to submit.`
+      );
+    }
 
     const { value_text, value_number, file_url, file_name } = req.body || {};
 

@@ -32,8 +32,14 @@ export default function StudentHome() {
   };
   useEffect(() => { if (ok) load().catch((e) => toast.err(e.message)); }, [ok]);
 
-  // Answered already, and the admin has turned resubmission off.
-  const locked = (q) => !q.allow_resubmission && !!q.answer;
+  // Past its deadline — nobody can submit until an admin extends it.
+  const closed = (q) => !!q.due_at && new Date(q.due_at).getTime() < Date.now();
+  const dueLabel = (iso) =>
+    new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+  // Locked = closed by deadline, or answered while resubmission is off. One check, so
+  // every input, the file picker and the Save button all follow it.
+  const locked = (q) => closed(q) || (!q.allow_resubmission && !!q.answer);
 
   const setVal = (qid, patch) => setValues((s) => ({ ...s, [qid]: { ...s[qid], ...patch } }));
 
@@ -137,13 +143,21 @@ export default function StudentHome() {
               <h3>{q.title}</h3>
               <span>
                 {answered(q) ? <Badge color="green">Answered</Badge> : (q.required ? <Badge color="orange">Required</Badge> : null)}{' '}
-                {locked(q) && <Badge color="gray">Final</Badge>}
+                {q.due_at && (closed(q)
+                  ? <Badge color="red">Closed {dueLabel(q.due_at)}</Badge>
+                  : <Badge color="orange">Due {dueLabel(q.due_at)}</Badge>)}{' '}
+                {!closed(q) && locked(q) && <Badge color="gray">Final</Badge>}
               </span>
             </div>
             {q.description && <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 12 }}>{q.description}</p>}
             <div className="field">{renderInput(q)}</div>
+            {closed(q) && (
+              <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 8 }}>
+                The deadline passed on {dueLabel(q.due_at)}. Ask an organizer to extend it if you still need to submit.
+              </p>
+            )}
             <Button variant="primary" onClick={() => save(q)} disabled={busy[q.id] || locked(q)}>
-              {busy[q.id] ? 'Saving…' : locked(q) ? 'Submitted' : 'Save'}
+              {busy[q.id] ? 'Saving…' : closed(q) ? 'Closed' : locked(q) ? 'Submitted' : 'Save'}
             </Button>
           </Card>
         ))

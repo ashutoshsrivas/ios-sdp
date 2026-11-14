@@ -14,6 +14,18 @@ const blankItem = () => ({ title: '', description: '', input_type: 'text' });
 // understand HYPERLINK). Quotes are swapped out so the formula can't be broken by a
 // filename; esc() wraps and escapes the finished cell. Plain file-URL columns are kept
 // alongside so the raw link survives tools that ignore formulas.
+// <input type="datetime-local"> speaks local wall-clock time; the API speaks UTC.
+const toLocalInput = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const fromLocalInput = (v) => (v ? new Date(v).toISOString() : '');
+const dueLabel = (iso) =>
+  new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const isClosed = (iso) => !!iso && new Date(iso).getTime() < Date.now();
+
 const fileLink = (url, label) =>
   !url
     ? label || ''
@@ -60,7 +72,7 @@ export default function AdminQuestions() {
   };
   useEffect(() => { if (ok && bootcampId) load().catch((e) => toast.err(e.message)); }, [ok, bootcampId]);
 
-  const openNew = () => { setItems([blankItem()]); setShared({ audience: 'all_students', required: true, allow_resubmission: true }); setTargets([]); setCreating(true); };
+  const openNew = () => { setItems([blankItem()]); setShared({ audience: 'all_students', required: true, allow_resubmission: true, due_at: '' }); setTargets([]); setCreating(true); };
   const needsStudents = shared.audience === 'selected_students';
   const needsTeams = shared.audience === 'teams' || shared.audience === 'team_spoc';
   const toggleTarget = (id) => setTargets((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]));
@@ -85,6 +97,7 @@ export default function AdminQuestions() {
           title: it.title, description: it.description, input_type: it.input_type,
           audience: shared.audience, required: shared.required, bootcamp_id: bootcampId,
           allow_resubmission: shared.allow_resubmission,
+          due_at: fromLocalInput(shared.due_at),
           targets: sharedTargets, batch_id: batchId,
           // Only meaningful for a file question; blank means the global default.
           max_upload_mb: it.input_type === 'file' ? (it.max_upload_mb || null) : null,
@@ -194,6 +207,7 @@ export default function AdminQuestions() {
       audience: qq.audience,
       required: !!qq.required,
       allow_resubmission: !!qq.allow_resubmission,
+      due_at: toLocalInput(qq.due_at),
       max_upload_mb: qq.max_upload_mb ?? '',
     });
     setEditing(qq);
@@ -203,7 +217,7 @@ export default function AdminQuestions() {
     if (!editForm.title.trim()) { toast.err('Title is required'); return; }
     setBusy(true);
     try {
-      await api.put(`/api/questions/${editing.id}`, editForm);
+      await api.put(`/api/questions/${editing.id}`, { ...editForm, due_at: fromLocalInput(editForm.due_at) });
       setEditing(null);
       await load();
       toast.ok('Question updated');
@@ -217,6 +231,7 @@ export default function AdminQuestions() {
       audience: first.audience,
       required: !!first.required,
       allow_resubmission: !!first.allow_resubmission,
+      due_at: toLocalInput(first.due_at),
     });
     setGroupEditing(group);
   };
@@ -225,7 +240,7 @@ export default function AdminQuestions() {
     setBusy(true);
     try {
       // Shared settings live on every question in the batch.
-      await api.put(`/api/questions/batch/${groupEditing[0].batch_id}`, groupForm);
+      await api.put(`/api/questions/batch/${groupEditing[0].batch_id}`, { ...groupForm, due_at: fromLocalInput(groupForm.due_at) });
       setGroupEditing(null);
       await load();
       toast.ok('Submission settings updated');
@@ -251,7 +266,12 @@ export default function AdminQuestions() {
           )}{' '}
           {q.allow_resubmission
             ? <Badge color="green">resubmission allowed</Badge>
-            : <Badge color="red">answers final</Badge>}
+            : <Badge color="red">answers final</Badge>}{' '}
+          {q.due_at && (
+            isClosed(q.due_at)
+              ? <Badge color="red">closed · was due {dueLabel(q.due_at)}</Badge>
+              : <Badge color="orange">due {dueLabel(q.due_at)}</Badge>
+          )}
         </div>
       </div>
       <Button size="sm" onClick={() => openAnswers(q)}>{q.answer_count} answer{q.answer_count === 1 ? '' : 's'}</Button>
@@ -343,6 +363,17 @@ export default function AdminQuestions() {
               <Select value={shared.audience} onChange={(e) => { setShared({ ...shared, audience: e.target.value }); setTargets([]); }}>
                 {AUDIENCES.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
               </Select>
+            </Field>
+            <Field label="Deadline (optional)">
+              <Input
+                type="datetime-local"
+                value={shared.due_at || ''}
+                onChange={(e) => setShared({ ...shared, due_at: e.target.value })}
+              />
+              <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
+                Blank means no deadline. After it passes students can no longer submit — you can
+                extend it at any time, including afterwards.
+              </div>
             </Field>
             <Field label="Options">
               <label className="hstack" style={{ fontSize: 14, cursor: 'pointer', alignItems: 'center', height: 38 }}>
@@ -458,6 +489,10 @@ export default function AdminQuestions() {
               With this off, a student&apos;s first submission is final and they cannot edit it.
             </div>
           )}
+          <DeadlineField
+            value={editForm.due_at}
+            onChange={(v) => setEditForm({ ...editForm, due_at: v })}
+          />
         </Modal>
       )}
 
@@ -493,6 +528,10 @@ export default function AdminQuestions() {
             onChange={(v) => setGroupForm({ ...groupForm, allow_resubmission: v })}
             label="Allow resubmission for every question here"
           />
+          <DeadlineField
+            value={groupForm.due_at}
+            onChange={(v) => setGroupForm({ ...groupForm, due_at: v })}
+          />
         </Modal>
       )}
 
@@ -519,5 +558,34 @@ export default function AdminQuestions() {
         </Modal>
       )}
     </Layout>
+  );
+}
+
+// Deadline editor: shows whether the submission is open or closed, and offers one-click
+// extensions from now (the usual case — a passed deadline that needs reopening).
+function DeadlineField({ value, onChange }) {
+  const closed = value && new Date(value).getTime() < Date.now();
+  const extend = (days) => {
+    const base = value && !closed ? new Date(value) : new Date();
+    base.setDate(base.getDate() + days);
+    onChange(toLocalInput(base.toISOString()));
+  };
+  return (
+    <Field label="Deadline">
+      <Input type="datetime-local" value={value || ''} onChange={(e) => onChange(e.target.value)} />
+      <div className="hstack" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+        <Button size="sm" onClick={() => extend(1)}>+1 day</Button>
+        <Button size="sm" onClick={() => extend(3)}>+3 days</Button>
+        <Button size="sm" onClick={() => extend(7)}>+1 week</Button>
+        {value && <Button size="sm" variant="ghost" onClick={() => onChange('')}>No deadline</Button>}
+      </div>
+      <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>
+        {!value
+          ? 'No deadline — students can submit at any time.'
+          : closed
+            ? `Closed since ${dueLabel(value)}. Pick a later date (or use the buttons) to reopen it.`
+            : `Open until ${dueLabel(value)}.`}
+      </div>
+    </Field>
   );
 }
