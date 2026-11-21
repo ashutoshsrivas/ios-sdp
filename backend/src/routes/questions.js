@@ -107,7 +107,7 @@ router.post(
 
     const r = await q(
       `INSERT INTO questions (title, description, input_type, audience, required, bootcamp_id, batch_id, max_upload_mb, allow_resubmission, due_at)
-       VALUES (?,?,?,?,?,?,?,?,?)`,
+       VALUES (?,?,?,?,?,?,?,?,?,?)`,
       [title.trim(), description || null, input_type, audience, required ? 1 : 0, Number(bootcamp_id), batch_id ? String(batch_id).slice(0, 40) : null, maxUploadMb,
        allow_resubmission === undefined ? 1 : (allow_resubmission ? 1 : 0), parseDueAt(due_at)]
     );
