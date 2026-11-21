@@ -20,6 +20,7 @@ export default function AdminHighlights() {
   // Images chosen while creating, before the highlight exists to attach them to.
   const [staged, setStaged] = useState([]);
   const [prog, setProg] = useState(null); // {done, total, percent, name}
+  const [reordering, setReordering] = useState(false);
 
 
   const load = async () => {
@@ -156,6 +157,30 @@ export default function AdminHighlights() {
     } catch (e) { toast.err(e.message); }
   };
 
+  /**
+   * Move a highlight one place up or down. The list is reordered locally first
+   * so the click feels instant, then the whole order is sent in one request —
+   * the server renumbers every row, which is what makes the new position stick
+   * for highlights that never had a sort_order of their own.
+   */
+  const moveHighlight = async (h, delta) => {
+    const list = [...items];
+    const from = list.findIndex((x) => x.id === h.id);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= list.length) return;
+    list.splice(to, 0, list.splice(from, 1)[0]);
+
+    setItems(list);
+    setReordering(true);
+    try {
+      await api.put('/api/highlights/reorder', { ids: list.map((x) => x.id) });
+    } catch (e) {
+      toast.err(e.message);
+      await load(); // put the list back the way the server has it
+    }
+    setReordering(false);
+  };
+
   const removePhoto = async (photo) => {
     try {
       await api.del(`/api/highlights/photos/${photo.id}`);
@@ -177,7 +202,7 @@ export default function AdminHighlights() {
     <Layout>
       <PageHead
         title="Highlights"
-        subtitle="Events and highlights shown on iosdc.geu.ac.in — only published ones are public"
+        subtitle="Events and highlights shown on iosdc.geu.ac.in — only published ones are public. The ↑↓ arrows set the order they appear in on the website."
         actions={<Button variant="primary" onClick={openNew}>+ New Highlight</Button>}
       />
 
@@ -191,9 +216,30 @@ export default function AdminHighlights() {
         </Card>
       ) : (
         <div style={{ display: 'grid', gap: 12 }}>
-          {items.map((h) => (
+          {items.map((h, hi) => (
             <Card key={h.id}>
               <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                {/* Position controls — the list order here is the website's order. */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'center', flexShrink: 0 }}>
+                  <Button
+                    size="sm"
+                    aria-label={`Move "${h.title}" up`}
+                    title="Move up"
+                    disabled={hi === 0 || reordering}
+                    onClick={() => moveHighlight(h, -1)}
+                  >↑</Button>
+                  <span style={{ fontSize: 12, color: 'var(--muted)', fontVariantNumeric: 'tabular-nums' }}>
+                    {hi + 1}
+                  </span>
+                  <Button
+                    size="sm"
+                    aria-label={`Move "${h.title}" down`}
+                    title="Move down"
+                    disabled={hi === items.length - 1 || reordering}
+                    onClick={() => moveHighlight(h, 1)}
+                  >↓</Button>
+                </div>
+
                 {h.photos?.[0] ? (
                   <img
                     src={h.photos[0].url}
@@ -279,7 +325,7 @@ export default function AdminHighlights() {
               placeholder="What happened, who took part…"
             />
           </Field>
-          <Field label="Sort order (lower shows first — leave blank for date order)">
+          <Field label="Position (optional — the ↑↓ arrows on the list set this for you)">
             <Input
               type="number"
               value={form.sort_order}

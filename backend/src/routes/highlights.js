@@ -1,5 +1,5 @@
 const express = require('express');
-const { q } = require('../db');
+const { q, getPool } = require('../db');
 const { authRequired } = require('../middleware/auth');
 const { requirePermission } = require('../permissions');
 const { ah, HttpError } = require('../util');
@@ -58,6 +58,46 @@ router.post(
       ]
     );
     res.status(201).json({ id: r.insertId });
+  })
+);
+
+// PUT /api/highlights/reorder  (admin) — the whole list, in display order.
+// Declared before PUT /:id so "reorder" is not read as an id.
+// Every highlight is renumbered from 0 rather than only the two that swapped:
+// rows that never had a sort_order fall back to event_date, so a partial
+// renumber would let them drift back out of place on the next load.
+router.put(
+  '/reorder',
+  requirePermission('website.highlights'),
+  ah(async (req, res) => {
+    const raw = Array.isArray(req.body?.ids) ? req.body.ids : null;
+    if (!raw || !raw.length) throw new HttpError(400, 'ids must be a non-empty array of highlight ids');
+    const ids = raw.map(Number);
+    if (ids.some((n) => !Number.isInteger(n) || n <= 0)) throw new HttpError(400, 'ids must all be highlight ids');
+    if (new Set(ids).size !== ids.length) throw new HttpError(400, 'The same highlight appears twice in ids');
+
+    // The client must send the list it is actually showing. If the two disagree,
+    // someone else has added or deleted a highlight and saving this order would
+    // put the missing one at an arbitrary position.
+    const known = new Set((await q(`SELECT id FROM highlights`)).map((r) => r.id));
+    const stale = ids.length !== known.size || ids.some((id) => !known.has(id));
+    if (stale) throw new HttpError(409, 'The highlights list has changed since you loaded it — refresh and reorder again');
+
+    const pool = getPool();
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      for (let i = 0; i < ids.length; i++) {
+        await conn.query(`UPDATE highlights SET sort_order = ? WHERE id = ?`, [i, ids[i]]);
+      }
+      await conn.commit();
+    } catch (e) {
+      await conn.rollback();
+      throw e;
+    } finally {
+      conn.release();
+    }
+    res.json({ ok: true, count: ids.length });
   })
 );
 
